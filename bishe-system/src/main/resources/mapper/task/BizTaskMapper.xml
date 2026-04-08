@@ -1,0 +1,550 @@
+﻿<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.bishe.system.mapper.BizTaskMapper">
+
+    <resultMap type="BizTask" id="BizTaskResult">
+        <id property="taskId" column="task_id" />
+        <result property="taskName" column="task_name" />
+        <result property="taskContent" column="task_content" />
+        <result property="taskType" column="task_type" />
+        <result property="priority" column="priority" />
+        <result property="status" column="status" />
+        <result property="progress" column="progress" />
+        <result property="executorId" column="executor_id" />
+        <result property="executorName" column="executor_name" />
+        <result property="executorUserName" column="executor_user_name" />
+        <result property="deptId" column="dept_id" />
+        <result property="deptName" column="dept_name" />
+        <result property="dueTime" column="due_time" />
+        <result property="submitTime" column="submit_time" />
+        <result property="finishTime" column="finish_time" />
+        <result property="score" column="score" />
+        <result property="reviewComment" column="review_comment" />
+        <result property="reviewBy" column="review_by" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
+        <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
+    </resultMap>
+
+    <resultMap type="BizTaskProgress" id="BizTaskProgressResult">
+        <id property="progressId" column="progress_id" />
+        <result property="taskId" column="task_id" />
+        <result property="progress" column="progress" />
+        <result property="status" column="status" />
+        <result property="content" column="content" />
+        <result property="createBy" column="create_by" />
+        <result property="createTime" column="create_time" />
+    </resultMap>
+
+    <resultMap type="BizTaskReview" id="BizTaskReviewResult">
+        <id property="reviewId" column="review_id" />
+        <result property="taskId" column="task_id" />
+        <result property="score" column="score" />
+        <result property="result" column="result" />
+        <result property="comment" column="comment" />
+        <result property="reviewBy" column="review_by" />
+        <result property="reviewTime" column="review_time" />
+    </resultMap>
+
+    <resultMap type="BizTaskStats" id="BizTaskStatsResult">
+        <result property="userId" column="userId" />
+        <result property="userName" column="userName" />
+        <result property="deptName" column="deptName" />
+        <result property="totalCount" column="totalCount" />
+        <result property="completedCount" column="completedCount" />
+        <result property="onTimeCount" column="onTimeCount" />
+        <result property="avgScore" column="avgScore" />
+    </resultMap>
+
+    <resultMap type="BizTaskAbility" id="BizTaskAbilityResult">
+        <result property="userId" column="userId" />
+        <result property="bestType" column="bestType" />
+        <result property="avgScore" column="avgScore" />
+        <result property="taskCount" column="taskCount" />
+    </resultMap>
+
+    <resultMap type="BizTaskDeptStats" id="BizTaskDeptStatsResult">
+        <result property="deptId" column="deptId" />
+        <result property="parentId" column="parentId" />
+        <result property="deptName" column="deptName" />
+        <result property="totalCount" column="totalCount" />
+        <result property="completedCount" column="completedCount" />
+        <result property="overdueCount" column="overdueCount" />
+    </resultMap>
+
+    <sql id="selectTaskVo">
+        select t.task_id,
+               t.task_name,
+               t.task_content,
+               t.task_type,
+               t.priority,
+               t.status,
+               t.progress,
+               t.executor_id,
+               ifnull(u.nick_name, t.executor_name) as executor_name,
+               u.user_name as executor_user_name,
+               t.dept_id,
+               d.dept_name,
+               t.due_time,
+               t.submit_time,
+               t.finish_time,
+               t.score,
+               t.review_comment,
+               t.review_by,
+               t.create_by,
+               t.create_time,
+               t.update_by,
+               t.update_time,
+               t.remark
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+    </sql>
+
+    <select id="selectTaskById" parameterType="Long" resultMap="BizTaskResult">
+        <include refid="selectTaskVo" />
+        where t.task_id = #{taskId} and t.del_flag = '0'
+    </select>
+
+    <select id="selectTaskList" parameterType="BizTask" resultMap="BizTaskResult">
+        <include refid="selectTaskVo" />
+        <where>
+            t.del_flag = '0'
+            <if test="taskName != null and taskName != ''">
+                and t.task_name like concat('%', #{taskName}, '%')
+            </if>
+            <if test="taskType != null and taskType != ''">
+                and t.task_type = #{taskType}
+            </if>
+            <if test="priority != null and priority != ''">
+                and t.priority = #{priority}
+            </if>
+            <if test="status != null and status != ''">
+                and t.status = #{status}
+            </if>
+            <if test="timeStatus != null and timeStatus != ''">
+                <choose>
+                    <when test="timeStatus == 'overdue'">
+                        and t.status not in ('3', '5')
+                        and t.due_time is not null
+                        and t.due_time &lt; sysdate()
+                    </when>
+                    <when test="timeStatus == 'soon'">
+                        and t.status not in ('3', '5')
+                        and t.due_time is not null
+                        and t.due_time &gt;= sysdate()
+                        <choose>
+                            <when test="params.soonHours != null">
+                                and t.due_time &lt;= date_add(sysdate(), interval #{params.soonHours} hour)
+                            </when>
+                            <otherwise>
+                                and t.due_time &lt;= date_add(sysdate(), interval 1 day)
+                            </otherwise>
+                        </choose>
+                    </when>
+                </choose>
+            </if>
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            <if test="createBy != null and createBy != ''">
+                and t.create_by = #{createBy}
+            </if>
+            <if test="params.beginTime != null and params.beginTime != ''">
+                and date_format(t.create_time, '%y%m%d') &gt;= date_format(#{params.beginTime}, '%y%m%d')
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                and date_format(t.create_time, '%y%m%d') &lt;= date_format(#{params.endTime}, '%y%m%d')
+            </if>
+            <if test="params.notFinished != null and (params.notFinished == true or params.notFinished == 'true' or params.notFinished == '1')">
+                and t.status not in ('3', '5')
+            </if>
+            ${params.dataScope}
+        </where>
+        order by t.create_time desc
+    </select>
+
+    <insert id="insertTask" parameterType="BizTask">
+        insert into biz_task (
+            task_name,
+            task_content,
+            task_type,
+            priority,
+            status,
+            progress,
+            executor_id,
+            executor_name,
+            dept_id,
+            due_time,
+            create_by,
+            create_time,
+            remark
+        ) values (
+            #{taskName},
+            #{taskContent},
+            #{taskType},
+            #{priority},
+            #{status},
+            #{progress},
+            #{executorId},
+            #{executorName},
+            #{deptId},
+            #{dueTime},
+            #{createBy},
+            sysdate(),
+            #{remark}
+        )
+    </insert>
+
+    <update id="updateTask" parameterType="BizTask">
+        update biz_task
+        <set>
+            <if test="taskName != null and taskName != ''">task_name = #{taskName},</if>
+            <if test="taskContent != null">task_content = #{taskContent},</if>
+            <if test="taskType != null and taskType != ''">task_type = #{taskType},</if>
+            <if test="priority != null and priority != ''">priority = #{priority},</if>
+            <if test="status != null and status != ''">status = #{status},</if>
+            <if test="progress != null">progress = #{progress},</if>
+            <if test="executorId != null">executor_id = #{executorId},</if>
+            <if test="executorName != null">executor_name = #{executorName},</if>
+            <if test="deptId != null">dept_id = #{deptId},</if>
+            <if test="dueTime != null">due_time = #{dueTime},</if>
+            <if test="score != null">score = #{score},</if>
+            <if test="reviewComment != null">review_comment = #{reviewComment},</if>
+            <if test="reviewBy != null">review_by = #{reviewBy},</if>
+            <if test="submitTime != null">submit_time = #{submitTime},</if>
+            <if test="finishTime != null">finish_time = #{finishTime},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where task_id = #{taskId}
+    </update>
+
+    <delete id="deleteTaskByIds" parameterType="Long">
+        update biz_task set del_flag = '2' where task_id in
+        <foreach item="taskId" collection="array" open="(" separator="," close=")">
+            #{taskId}
+        </foreach>
+    </delete>
+
+    <update id="updateTaskProgress" parameterType="BizTask">
+        update biz_task
+        set progress = #{progress},
+            status = #{status},
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where task_id = #{taskId}
+    </update>
+
+    <update id="submitTask" parameterType="BizTask">
+        update biz_task
+        set progress = #{progress},
+            status = #{status},
+            submit_time = sysdate(),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where task_id = #{taskId}
+    </update>
+
+    <update id="reviewTask" parameterType="BizTask">
+        update biz_task
+        set status = #{status},
+            score = #{score},
+            review_comment = #{reviewComment},
+            review_by = #{reviewBy},
+            finish_time = sysdate(),
+            update_by = #{updateBy},
+            update_time = sysdate()
+        where task_id = #{taskId}
+    </update>
+
+    <insert id="insertTaskProgress" parameterType="BizTaskProgress">
+        insert into biz_task_progress (
+            task_id,
+            progress,
+            status,
+            content,
+            create_by,
+            create_time
+        ) values (
+            #{taskId},
+            #{progress},
+            #{status},
+            #{content},
+            #{createBy},
+            sysdate()
+        )
+    </insert>
+
+    <select id="selectTaskProgressList" parameterType="Long" resultMap="BizTaskProgressResult">
+        select progress_id, task_id, progress, status, content, create_by, create_time
+        from biz_task_progress
+        where task_id = #{taskId}
+        order by create_time desc
+    </select>
+
+    <insert id="insertTaskReview" parameterType="BizTaskReview">
+        insert into biz_task_review (
+            task_id,
+            score,
+            result,
+            comment,
+            review_by,
+            review_time
+        ) values (
+            #{taskId},
+            #{score},
+            #{result},
+            #{comment},
+            #{reviewBy},
+            sysdate()
+        )
+    </insert>
+
+    <select id="selectTaskReviewList" parameterType="Long" resultMap="BizTaskReviewResult">
+        select review_id, task_id, score, result, comment, review_by, review_time
+        from biz_task_review
+        where task_id = #{taskId}
+        order by review_time desc
+    </select>
+
+    <select id="selectTaskStats" parameterType="BizTaskStats" resultMap="BizTaskStatsResult">
+        select u.user_id as userId,
+               u.nick_name as userName,
+               d.dept_name as deptName,
+               count(t.task_id) as totalCount,
+               sum(case when t.status = '3' then 1 else 0 end) as completedCount,
+               sum(case when t.status = '3' and (t.due_time is null or t.finish_time &lt;= t.due_time) then 1 else 0 end) as onTimeCount,
+               avg(t.score) as avgScore
+        from sys_user u
+        left join sys_dept d on d.dept_id = u.dept_id
+        left join biz_task t on t.executor_id = u.user_id and t.del_flag = '0'
+        <where>
+            u.del_flag = '0'
+            <if test="userName != null and userName != ''">
+                and u.nick_name like concat('%', #{userName}, '%')
+            </if>
+            ${params.dataScope}
+        </where>
+        group by u.user_id, u.nick_name, d.dept_name
+        order by completedCount desc
+    </select>
+
+    <select id="selectTaskAbility" parameterType="BizTaskAbility" resultMap="BizTaskAbilityResult">
+        select a.executor_id as userId,
+               a.task_type as bestType,
+               a.avg_score as avgScore,
+               a.cnt as taskCount
+        from (
+            select t.executor_id,
+                   t.task_type,
+                   avg(t.score) as avg_score,
+                   count(1) as cnt
+            from biz_task t
+            where t.del_flag = '0'
+              and t.status = '3'
+              and t.score is not null
+              and t.task_type is not null
+              and t.task_type != ''
+            group by t.executor_id, t.task_type
+        ) a
+        join (
+            select executor_id, max(avg_score) as max_score
+            from (
+                select executor_id, task_type, avg(score) as avg_score
+                from biz_task
+                where del_flag = '0' and status = '3' and score is not null and task_type is not null and task_type != ''
+                group by executor_id, task_type
+            ) b
+            group by executor_id
+        ) m on a.executor_id = m.executor_id and a.avg_score = m.max_score
+        left join sys_user u on u.user_id = a.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            1 = 1
+            <if test="userId != null">
+                and a.executor_id = #{userId}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by a.avg_score desc
+    </select>
+
+    <select id="selectDeptStats" parameterType="BizTaskDeptStats" resultMap="BizTaskDeptStatsResult">
+        select d.dept_id as deptId,
+               d.parent_id as parentId,
+               d.dept_name as deptName,
+               count(t.task_id) as totalCount,
+               sum(case when t.status = '3' then 1 else 0 end) as completedCount,
+               sum(case when t.status not in ('3', '5') and t.due_time is not null and t.due_time &lt; sysdate() then 1 else 0 end) as overdueCount
+        from sys_dept d
+        left join sys_user u on u.dept_id = d.dept_id and u.del_flag = '0'
+        left join biz_task t on t.executor_id = u.user_id and t.del_flag = '0'
+        <where>
+            d.del_flag = '0'
+            ${params.dataScope}
+        </where>
+        group by d.dept_id, d.parent_id, d.dept_name
+        order by totalCount desc
+    </select>
+
+    <select id="countAllTasks" parameterType="BizTask" resultType="long">
+        select count(1)
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            t.del_flag = '0'
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <select id="countReviewTasks" parameterType="BizTask" resultType="long">
+        select count(1)
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            t.del_flag = '0'
+            and t.status = '2'
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <select id="countCompletedTasks" parameterType="BizTask" resultType="long">
+        select count(1)
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            t.del_flag = '0'
+            and t.status = '3'
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <select id="countPendingTasks" parameterType="BizTask" resultType="long">
+        select count(1)
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            t.del_flag = '0'
+            and t.status not in ('3', '5')
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <select id="countOverdueTasks" parameterType="BizTask" resultType="long">
+        select count(1)
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            t.del_flag = '0'
+            and t.status not in ('3', '5')
+            and t.due_time is not null
+            and t.due_time &lt; sysdate()
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <select id="countDueSoonTasks" parameterType="BizTask" resultType="long">
+        select count(1)
+        from biz_task t
+        left join sys_user u on u.user_id = t.executor_id
+        left join sys_dept d on d.dept_id = u.dept_id
+        <where>
+            t.del_flag = '0'
+            and t.status not in ('3', '5')
+            and t.due_time is not null
+            and t.due_time &gt;= sysdate()
+            <choose>
+                <when test="params.soonHours != null">
+                    and t.due_time &lt;= date_add(sysdate(), interval #{params.soonHours} hour)
+                </when>
+                <otherwise>
+                    and t.due_time &lt;= date_add(sysdate(), interval 1 day)
+                </otherwise>
+            </choose>
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+    </select>
+
+    <select id="selectReviewTasks" parameterType="BizTask" resultMap="BizTaskResult">
+        <include refid="selectTaskVo" />
+        <where>
+            t.del_flag = '0'
+            and t.status = '2'
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by t.submit_time desc
+        limit 5
+    </select>
+
+    <select id="selectOverdueTasks" parameterType="BizTask" resultMap="BizTaskResult">
+        <include refid="selectTaskVo" />
+        <where>
+            t.del_flag = '0'
+            and t.status not in ('3', '5')
+            and t.due_time is not null
+            and t.due_time &lt; sysdate()
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by t.due_time asc
+        limit 5
+    </select>
+
+    <select id="selectDueSoonTasks" parameterType="BizTask" resultMap="BizTaskResult">
+        <include refid="selectTaskVo" />
+        <where>
+            t.del_flag = '0'
+            and t.status not in ('3', '5')
+            and t.due_time is not null
+            and t.due_time &gt;= sysdate()
+            <choose>
+                <when test="params.soonHours != null">
+                    and t.due_time &lt;= date_add(sysdate(), interval #{params.soonHours} hour)
+                </when>
+                <otherwise>
+                    and t.due_time &lt;= date_add(sysdate(), interval 1 day)
+                </otherwise>
+            </choose>
+            <if test="executorId != null">
+                and t.executor_id = #{executorId}
+            </if>
+            ${params.dataScope}
+        </where>
+        order by t.due_time asc
+        limit 5
+    </select>
+
+</mapper>
